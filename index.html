@@ -1821,19 +1821,49 @@ function parseQuoteWorkbook(wb){
       const ct = cellText(c.value).replace(/\r/g, ""), cb = cellBold(c);
       rows.push({r, a: cellText(row.getCell(1).value).trim(), b: cellText(row.getCell(2).value).trim(), c: ct, cBold: cb, lead: boldLead(c, ct.trimStart(), cb), d: cellText(row.getCell(4).value).trim()});
     });
-    const isHeader = x => x.cBold && (/\n\s*model\s*:/i.test(x.c) || (/^\s*model\s*:/im.test(x.c) && /(nsx|nhà sản xuất|xuất xứ)\s*:/i.test(x.c)));
-    const starts = rows.map((x, i) => isHeader(x) ? i : -1).filter(i => i >= 0);
-    starts.forEach((si, k) => {
-      const h = rows[si], lines = h.c.split("\n").map(s => s.trim()).filter(Boolean);
+    /* Phần đầu mỗi máy có hai kiểu:
+       (1) gộp trong một ô: "Tên máy⏎Model: …⏎NSX: …⏎Xuất xứ: …"
+       (2) tách mỗi dòng một ô: dòng tên máy (thường có STT ở cột A), rồi các dòng "Model:", "NSX:", "Xuất xứ:"… liền dưới */
+    const L_MODEL = /^(model|mã máy|type)\s*:\s*/i, L_MAKER = /^(nsx|nhà sản xuất|hãng sản xuất|hãng|manufacturer|brand)\s*:\s*/i,
+      L_ORIGIN = /^(xuất xứ|nước sản xuất|origin|country of origin)\s*:\s*/i, L_CODE = /^(mã số|mã hàng|mã đặt hàng|mã|code|cat\.?\s*no\.?|part\s*no\.?)\s*:\s*/i;
+    const isLabel = l => L_MODEL.test(l) || L_MAKER.test(l) || L_ORIGIN.test(l) || L_CODE.test(l);
+    const cLines = x => x.c.split("\n").map(s => s.trim()).filter(Boolean);
+    const one = x => x.cBold && (/\n\s*model\s*:/i.test(x.c) || (/^\s*model\s*:/im.test(x.c) && /(nsx|nhà sản xuất|xuất xứ)\s*:/i.test(x.c)));
+    const heads = [];
+    for (let i = 0; i < rows.length; i++) {
+      const x = rows[i];
+      if (one(x)) { heads.push({si: i, hi: i, lines: cLines(x)}); continue; }
+      const first = cLines(x)[0] || "";
+      if (!first || isLabel(first) || !(x.cBold || /^\d+$/.test(x.a))) continue;
+      /* gom các dòng nhãn liền dưới (bỏ qua dòng trống), cần có dòng Model */
+      let j = i + 1, lines = cLines(x), hasModel = false;
+      for (; j < rows.length && j <= i + 8; j++) {
+        const y = rows[j], ls = cLines(y);
+        if (!ls.length) { if (y.a || y.b) break; continue; }
+        if (!isLabel(ls[0])) break;
+        if (ls.some(l => L_MODEL.test(l))) hasModel = true;
+        lines = lines.concat(ls);
+      }
+      if (hasModel) { heads.push({si: i, hi: j - 1, lines}); i = j - 1; }
+    }
+    heads.forEach((hd, k) => {
+      const h = rows[hd.si], lines = hd.lines;
       const pick = re => { const l = lines.find(x => re.test(x)); return l ? l.replace(re, "").trim() : ""; };
-      const p = {name: lines.find(l => !/^(model|nsx|nhà sản xuất|hãng|xuất xứ|mã)\s*:/i.test(l)) || "",
-        model: pick(/^model\s*:\s*/i), maker: pick(/^(nsx|nhà sản xuất|hãng)\s*:\s*/i), origin: pick(/^xuất xứ\s*:\s*/i),
-        code: h.b, sections: [], scope: [], sheet: ws.name};
+      /* Tên máy: dòng đầu không phải nhãn; phần "(Bảo hành …)" đưa sang Thông tin thêm */
+      let name = lines.find(l => !isLabel(l)) || "";
+      const extra = [];
+      name = name.replace(/\s*\(([^)]*(bảo hành|warranty)[^)]*)\)\s*/i, (m, t) => { extra.push(t.trim()); return " "; }).trim();
+      /* Dòng phụ nằm dưới một nhãn (VD: "(Xylem brand)" dưới NSX) */
+      let seenLabel = false;
+      lines.forEach(l => { if (isLabel(l)) { seenLabel = true; return; } if (seenLabel) extra.push(l.replace(/^\((.*)\)$/, "$1")); });
+      const p = {name, model: pick(L_MODEL), maker: pick(L_MAKER), origin: pick(L_ORIGIN),
+        code: h.b || pick(L_CODE), sections: [], scope: [], sheet: ws.name};
+      const si = hd.hi;
       /* "NSX: Stakpure - Đức": tách tên hãng và nước */
       const mk = p.maker.match(/^(.+?)\s+[-–—]\s+(.+)$/);
       if (mk && (!p.origin || key(mk[2]) === key(p.origin))) { p.maker = mk[1].trim(); if (!p.origin) p.origin = mk[2].trim(); }
       let cur = null, mode = "desc";
-      const end = k + 1 < starts.length ? starts[k + 1] : rows.length;
+      const end = k + 1 < heads.length ? heads[k + 1].si : rows.length;
       for (let i = si + 1; i < end; i++) {
         const x = rows[i], c = x.c.trim();
         if (STOP.test(x.a) || STOP.test(c)) break;
@@ -1859,7 +1889,17 @@ function parseQuoteWorkbook(wb){
         }
       }
       /* Tiêu đề không có nội dung (thường là chú thích của hình ảnh trong file) thì bỏ */
-      p.sections = p.sections.filter(s => !s.title || s.lines.length);
+      /* Tiêu đề không có nội dung bên dưới: chú thích hình ("Sơ đồ…", "Hình…") hoặc tiêu đề trống thì bỏ;
+         câu in đậm để nhấn mạnh (VD: "Độ chính xác … tốt hơn ISO 8655") thì giữ làm một dòng mô tả */
+      const secs = [];
+      p.sections.forEach(s => {
+        if (!s.title || s.lines.length) { secs.push(s); return; }
+        if (/:$/.test(s.title) || /^(sơ đồ|hình|ảnh|bản vẽ|figure|drawing|picture)(?=\s|$)/i.test(s.title)) return;
+        const prev = secs[secs.length - 1];
+        if (prev) prev.lines.push(s.title); else secs.push({title: "", lines: [s.title]});
+      });
+      if (extra.length) secs.push({title: "Thông tin thêm:", lines: extra.map(t => t === t.toLocaleUpperCase("vi") ? t.charAt(0) + t.slice(1).toLocaleLowerCase("vi") : t)});
+      p.sections = secs;
       found.push(p);
     });
   });
@@ -1886,7 +1926,7 @@ function renderXlsxFix(unmatched){
   unmatched.forEach(({kind, id, raw}) => {
     const lb = TX[kind].label, row = document.createElement("div"); row.className = "row1";
     if (!canAdmin) { row.innerHTML = `<span class="hint">${esc(lb[0].toUpperCase() + lb.slice(1))} "${esc(raw)}" chưa có trong danh mục. Chọn ${esc(lb)} có sẵn ở ô bên dưới, hoặc nhờ Admin tạo; nội dung đã đọc từ file vẫn giữ nguyên.</span>`; box.appendChild(row); return; }
-    row.innerHTML = `<label class="sr" for="p-xf-${kind}">Tên ${esc(lb)} mới</label><input id="p-xf-${kind}" value="${esc(niceName(raw))}"><button type="button" class="btn sm">Tạo ${esc(lb)} này</button>`;
+    row.innerHTML = `<label class="sr" for="p-xf-${kind}">Tên ${esc(lb)} mới</label><input id="p-xf-${kind}" value="${esc(kind === "category" ? niceName(raw) : norm(raw))}"><button type="button" class="btn sm">Tạo ${esc(lb)} này</button>`;
     row.querySelector("button").addEventListener("click", async ev => {
       const name = norm(row.querySelector("input").value); if (!name) return;
       const dup = taxoNames(kind).find(x => key(x) === key(name));
