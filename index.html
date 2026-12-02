@@ -1786,7 +1786,8 @@ function cellText(v){
   if (typeof v === "object") {
     if (Array.isArray(v.richText)) return v.richText.map(r => r.text).join("");
     if (v.text != null) return String(v.text);
-    if (v.result != null) return String(v.result);
+    if (v.error) return "";
+    if (v.result != null) return typeof v.result === "object" ? (v.result.error ? "" : cellText(v.result)) : String(v.result);
     return "";
   }
   return String(v);
@@ -1842,8 +1843,12 @@ function parseQuoteWorkbook(wb){
         if (ls.some(l => L_MODEL.test(l))) hasModel = true;
         lines = lines.concat(ls);
       }
-      if (hasModel) { heads.push({si: i, hi: j - 1, lines}); i = j - 1; }
+      if (hasModel) { heads.push({si: i, hi: j - 1, lines, split: true, ranked: /^\d+$/.test(x.a) || !!x.d}); i = j - 1; }
     }
+    /* Trong file có máy đánh STT/số lượng thì khối "Tên / Model / NSX" không có STT, SL (VD: phần mềm tùy chọn
+       mô tả kèm theo) là một phần mô tả của máy phía trên, không phải máy riêng */
+    const firstRanked = heads.findIndex(h => h.ranked || !h.split);
+    if (heads.some(h => h.split && h.ranked)) for (let k = heads.length - 1; k > firstRanked && k >= 0; k--) if (heads[k].split && !heads[k].ranked) heads.splice(k, 1);
     heads.forEach((hd, k) => {
       const h = rows[hd.si], lines = hd.lines;
       const pick = re => { const l = lines.find(x => re.test(x)); return l ? l.replace(re, "").trim() : ""; };
@@ -1866,6 +1871,7 @@ function parseQuoteWorkbook(wb){
         const x = rows[i], c = x.c.trim();
         if (STOP.test(x.a) || STOP.test(c)) break;
         if (!c && !x.b) continue;
+        if (/^#(VALUE|REF|N\/A|DIV\/0|NAME\?|NUM|NULL|SPILL|CALC)!?$/i.test(c)) continue;
         if (SCOPE_START.test(c)) { mode = "scope"; continue; }
         if (mode === "scope" && /^(tùy|tuỳ) chọn\s*:?$/i.test(c)) { mode = "opt"; continue; }
         /* Ghi chú nằm dưới cấu hình (VD: "(*): thời gian thay…") đưa về cuối phần mô tả */
@@ -1874,6 +1880,8 @@ function parseQuoteWorkbook(wb){
           p.sections.push({title: "Ghi chú:", lines: [first, ...t.slice(1)].filter(Boolean)}); continue;
         }
         if (mode === "desc") {
+          /* Dòng "Model: …", "NSX: …" nằm trong phần mô tả (VD: mô tả phần mềm kèm theo) giữ nguyên là một dòng */
+          if (isLabel(c)) { if (!cur) { cur = {title: "", lines: []}; p.sections.push(cur); } c.split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s)); continue; }
           if (x.lead && x.lead.length <= 120) {
             cur = {title: x.lead.trim(), lines: []}; p.sections.push(cur);
             c.slice(x.lead.length).split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s)); continue;
