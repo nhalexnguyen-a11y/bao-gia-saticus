@@ -474,6 +474,9 @@ input[readonly],textarea[readonly]{background:var(--card-2)}
   .tabbar [aria-current="page"]{color:var(--sc-brand)}
 }
 body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin{display:none!important}
+.xfix{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.xfix .row1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.xfix .row1 input{flex:1 1 220px}
 </style>
 </head>
 <body>
@@ -667,6 +670,7 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin{display:none!imp
             <button class="btn sm" type="button" id="p-xlsxUse" hidden>Dùng model này</button>
           </div>
           <p class="status" id="p-xlsxStatus" role="status"></p>
+          <div class="xfix" id="p-xlsxFix" hidden></div>
         </div>
 
         <div class="panel">
@@ -1575,6 +1579,7 @@ function openEditor(id, opts = {}){
   $("p-del").hidden = !p; $("p-dup").hidden = !p; $("p-confirm").hidden = true; $("p-leave").hidden = true;
   $("p-status").textContent = ""; $("p-status").className = "status"; $("p-xlsxStatus").textContent = "";
   $("p-xlsxPick").hidden = true; $("p-xlsxUse").hidden = true; $("p-pasteBox").hidden = true;
+  $("p-xlsxFix").hidden = true; $("p-xlsxFix").innerHTML = "";
   edDirty = false;
   const dr = LS.get(DRAFT);
   $("p-draft").hidden = !(dr && (dr.id || null) === (id || null) && dr.data && JSON.stringify(dr.data) !== JSON.stringify(editorSnapshot()));
@@ -1793,6 +1798,18 @@ function cellBold(c){
   if (v && Array.isArray(v.richText)) { const runs = v.richText.filter(r => String(r.text).trim()); return runs.length > 0 && runs.every(r => r.font ? r.font.bold : c.font && c.font.bold); }
   return !!(c.font && c.font.bold);
 }
+/* Phần đầu ô in đậm và kết thúc bằng dấu hai chấm, phía sau còn chữ thường: "Ứng dụng: ICP-MS, …" */
+function boldLead(c, text, bold){
+  const v = c.value;
+  if (v && Array.isArray(v.richText)) {
+    let lead = "";
+    for (const r of v.richText) { const b = r.font ? !!r.font.bold : !!(c.font && c.font.bold); if (!b) break; lead += r.text; }
+    lead = lead.replace(/\r/g, "");
+    return lead.trim().endsWith(":") && text.slice(lead.length).trim() ? lead : "";
+  }
+  if (!bold || text.includes("\n")) return "";
+  const m = text.match(/^([^:\n]{3,80}:)\s*\S/); return m ? m[1] : "";
+}
 const STOP = /^(tổng giá trị|tổng cộng|thuế gtgt|các điều khoản|bằng chữ)/i;
 const SCOPE_START = /^(cung cấp bao gồm|cấu hình tiêu chuẩn|scope of supply|standard configuration)\s*:?\s*$/i;
 function parseQuoteWorkbook(wb){
@@ -1801,7 +1818,8 @@ function parseQuoteWorkbook(wb){
     const rows = [];
     ws.eachRow({includeEmpty: false}, (row, r) => {
       const c = row.getCell(3);
-      rows.push({r, a: cellText(row.getCell(1).value).trim(), b: cellText(row.getCell(2).value).trim(), c: cellText(c.value).replace(/\r/g, ""), cBold: cellBold(c), d: cellText(row.getCell(4).value).trim()});
+      const ct = cellText(c.value).replace(/\r/g, ""), cb = cellBold(c);
+      rows.push({r, a: cellText(row.getCell(1).value).trim(), b: cellText(row.getCell(2).value).trim(), c: ct, cBold: cb, lead: boldLead(c, ct.trimStart(), cb), d: cellText(row.getCell(4).value).trim()});
     });
     const isHeader = x => x.cBold && (/\n\s*model\s*:/i.test(x.c) || (/^\s*model\s*:/im.test(x.c) && /(nsx|nhà sản xuất|xuất xứ)\s*:/i.test(x.c)));
     const starts = rows.map((x, i) => isHeader(x) ? i : -1).filter(i => i >= 0);
@@ -1811,6 +1829,9 @@ function parseQuoteWorkbook(wb){
       const p = {name: lines.find(l => !/^(model|nsx|nhà sản xuất|hãng|xuất xứ|mã)\s*:/i.test(l)) || "",
         model: pick(/^model\s*:\s*/i), maker: pick(/^(nsx|nhà sản xuất|hãng)\s*:\s*/i), origin: pick(/^xuất xứ\s*:\s*/i),
         code: h.b, sections: [], scope: [], sheet: ws.name};
+      /* "NSX: Stakpure - Đức": tách tên hãng và nước */
+      const mk = p.maker.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+      if (mk && (!p.origin || key(mk[2]) === key(p.origin))) { p.maker = mk[1].trim(); if (!p.origin) p.origin = mk[2].trim(); }
       let cur = null, mode = "desc";
       const end = k + 1 < starts.length ? starts[k + 1] : rows.length;
       for (let i = si + 1; i < end; i++) {
@@ -1819,7 +1840,16 @@ function parseQuoteWorkbook(wb){
         if (!c && !x.b) continue;
         if (SCOPE_START.test(c)) { mode = "scope"; continue; }
         if (mode === "scope" && /^(tùy|tuỳ) chọn\s*:?$/i.test(c)) { mode = "opt"; continue; }
+        /* Ghi chú nằm dưới cấu hình (VD: "(*): thời gian thay…") đưa về cuối phần mô tả */
+        if (mode !== "desc" && /^ghi chú\s*:/i.test(c) && !x.d) {
+          const t = c.split("\n").map(s => s.trim()).filter(Boolean), first = t[0].replace(/^ghi chú\s*:\s*/i, "");
+          p.sections.push({title: "Ghi chú:", lines: [first, ...t.slice(1)].filter(Boolean)}); continue;
+        }
         if (mode === "desc") {
+          if (x.lead && x.lead.length <= 120) {
+            cur = {title: x.lead.trim(), lines: []}; p.sections.push(cur);
+            c.slice(x.lead.length).split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s)); continue;
+          }
           if (x.cBold && !c.includes("\n") && c.length <= 120) { cur = {title: c, lines: []}; p.sections.push(cur); continue; }
           if (!cur) { cur = {title: "", lines: []}; p.sections.push(cur); }
           c.split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s));
@@ -1828,20 +1858,60 @@ function parseQuoteWorkbook(wb){
           p.scope.push(Object.assign({code: x.b, text: c.replace(/^\s*-\s+/, ""), qty: qty}, mode === "opt" ? {opt: true} : {}));
         }
       }
+      /* Tiêu đề không có nội dung (thường là chú thích của hình ảnh trong file) thì bỏ */
+      p.sections = p.sections.filter(s => !s.title || s.lines.length);
       found.push(p);
     });
   });
   return found;
 }
+/* So khớp tên trong file với danh mục: bỏ dấu, hoa/thường, hậu tố "- Đức", "(Có đèn UV)", hoặc tên danh mục nằm trong tên ở file */
+const fold = s => key(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
+function matchTaxo(kind, raw){
+  raw = norm(raw); const names = taxoNames(kind); if (!raw || !names.length) return "";
+  for (const c of [raw, raw.replace(/\s+[-–—]\s+[^-–—]+$/, ""), raw.replace(/\s*\([^)]*\)\s*$/, "")]) {
+    const hit = names.find(n => fold(n) === fold(c)); if (hit) return hit;
+  }
+  const f = " " + fold(raw) + " ";
+  return names.filter(n => fold(n).length >= 4 && f.includes(" " + fold(n) + " ")).sort((a, b) => fold(b).length - fold(a).length)[0] || "";
+}
+/* Tên gợi ý khi tạo mới: bỏ phần trong ngoặc, chữ IN HOA đổi sang Viết Hoa Đầu Từ */
+function niceName(raw){
+  let t = norm(String(raw).replace(/\([^)]*\)/g, ""));
+  if (t === t.toLocaleUpperCase("vi")) t = t.toLocaleLowerCase("vi").replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toLocaleUpperCase("vi")).replace(/(^|\s)(i{1,3}|iv|vi{0,3}|ix|x)(?=\s|$)/gi, (m, a, r) => a + r.toUpperCase());
+  return t;
+}
+function renderXlsxFix(unmatched){
+  const box = $("p-xlsxFix"); box.innerHTML = ""; box.hidden = !unmatched.length;
+  unmatched.forEach(({kind, id, raw}) => {
+    const lb = TX[kind].label, row = document.createElement("div"); row.className = "row1";
+    if (!canAdmin) { row.innerHTML = `<span class="hint">${esc(lb[0].toUpperCase() + lb.slice(1))} "${esc(raw)}" chưa có trong danh mục. Chọn ${esc(lb)} có sẵn ở ô bên dưới, hoặc nhờ Admin tạo; nội dung đã đọc từ file vẫn giữ nguyên.</span>`; box.appendChild(row); return; }
+    row.innerHTML = `<label class="sr" for="p-xf-${kind}">Tên ${esc(lb)} mới</label><input id="p-xf-${kind}" value="${esc(niceName(raw))}"><button type="button" class="btn sm">Tạo ${esc(lb)} này</button>`;
+    row.querySelector("button").addEventListener("click", async ev => {
+      const name = norm(row.querySelector("input").value); if (!name) return;
+      const dup = taxoNames(kind).find(x => key(x) === key(name));
+      ev.target.disabled = true;
+      if (!dup) { const {error} = await sb.from("quote_taxonomy").insert({kind, name}); if (error) { ev.target.disabled = false; $("p-xlsxStatus").className = "status err"; $("p-xlsxStatus").textContent = "Không tạo được " + lb + ": " + error.message; return; } await loadTaxo(); }
+      setSel(id, dup || name); afterEdit(); saveDraft();
+      row.innerHTML = `<span class="hint">Đã ${dup ? "chọn" : "tạo và chọn"} ${esc(lb)} "${esc(dup || name)}".</span>`;
+    });
+    box.appendChild(row);
+  });
+}
 function useImported(p){
+  const raw = {name: p.name, maker: p.maker};
+  p = Object.assign({}, p, {name: matchTaxo("category", p.name) || p.name, maker: matchTaxo("brand", p.maker) || p.maker});
   editingId = null; $("p-title").textContent = "Thêm máy (từ file Excel)"; $("p-del").hidden = true; $("p-dup").hidden = true; setReviewUI(null);
   fillEditor(p); edDirty = true; saveDraft();
   const missing = [["Dòng máy", p.name], ["Hãng", p.maker], ["Model", p.model], ["Xuất xứ", p.origin]].filter(x => !x[1]).map(x => x[0]);
   const ns = p.sections.filter(s => s.title).length, nc = p.scope.length;
-  const notIn = [["Dòng máy", "p-name"], ["Hãng", "p-maker"]].filter(([, id]) => $(id).value && !inTaxo(SEL[id], $(id).value)).map(([l, id]) => l + " \"" + $(id).value + "\"");
-  $("p-xlsxStatus").className = missing.length || notIn.length ? "status err" : "status ok";
+  const un = [["category", "p-name", raw.name], ["brand", "p-maker", raw.maker]].filter(([kind, id]) => $(id).value && !inTaxo(kind, $(id).value)).map(([kind, id, r]) => ({kind, id, raw: r}));
+  const mapped = [["Dòng máy", "category", raw.name, p.name], ["Hãng", "brand", raw.maker, p.maker]].filter(([, k, a, b]) => a && b && a !== b && inTaxo(k, b)).map(([l, , a, b]) => [l, a, b]);
+  $("p-xlsxStatus").className = missing.length || un.length ? "status err" : "status ok";
   $("p-xlsxStatus").textContent = "Đã đọc " + ns + " mục mô tả, " + nc + " mục cấu hình." + (missing.length ? " Còn trống: " + missing.join(", ") + "." : "")
-    + (notIn.length ? " " + notIn.join(", ") + " trong file chưa có trong danh mục: chọn lại cho đúng, hoặc tạo ở trang Dòng máy & hãng." : "") + " Kiểm tra lại rồi bấm Lưu.";
+    + mapped.map(([l, a, b]) => " " + l + " trong file \"" + a + "\" → \"" + b + "\".").join("")
+    + (un.length ? " Có tên chưa có trong danh mục, xử lý ngay bên dưới (không cần rời trang)." : "") + " Kiểm tra lại rồi bấm Lưu.";
+  renderXlsxFix(un);
 }
 $("p-xlsx").addEventListener("change", async e => {
   const file = e.target.files[0]; e.target.value = ""; if (!file) return;
