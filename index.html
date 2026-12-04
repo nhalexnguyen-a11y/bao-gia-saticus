@@ -529,6 +529,13 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-gr
 .grow{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--border)}
 .grow .gm{flex:1;min-width:0;display:block;margin:0;color:var(--text);font-weight:400;cursor:pointer}
 .grow .gm b{display:block;font-size:14px;font-weight:600}
+.grow .gc{flex:none;width:104px;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);cursor:pointer;margin:0;font-weight:400}
+.grow .gc input{width:20px;height:20px;flex:none;accent-color:var(--ink)}
+.grow .gc input:disabled+span{opacity:.7}
+.grow.ghead{padding:6px 2px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.grow.ghead .gc{cursor:default;font-size:12px}
+.grow.wait{background:var(--orange-bg);border-radius:10px;padding-left:10px;padding-right:10px}
+.gwait{display:inline-block;margin-top:4px;font-size:11.5px;font-weight:700;color:var(--orange);}
 .grow .gm small{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
 .grow .gr{font-size:12px;color:var(--muted);white-space:nowrap}
 .grow input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--ink)}
@@ -573,6 +580,13 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-gr
       <p class="hint" id="rc-userRow" hidden>Tên đăng nhập của bạn: <b id="rc-user"></b></p>
       <a class="btn primary block lg-submit" href="https://alex-workspace.pages.dev/" target="_blank" rel="noopener">Mở trang khôi phục của GOR →</a>
       <div class="note-box">Không có recovery key? Liên hệ Admin để được cấp lại mật khẩu.</div>
+    </div>
+    <div class="lg-box" id="gateBox" hidden>
+      <div class="lg-head"><p class="eyebrow">Chờ duyệt</p><h2 class="lg-title">Tài khoản chưa được cấp quyền.</h2>
+        <p class="lg-sub">Bạn đang đăng nhập bằng <b id="gateName"></b>. Yêu cầu truy cập Q-Alexios đã được gửi tới Super Admin. Khi được duyệt, trang sẽ tự mở.</p></div>
+      <p class="status" id="gateStatus" role="status"></p>
+      <button class="btn primary block lg-submit" type="button" id="gateCheck">Kiểm tra lại</button>
+      <button class="btn block" type="button" id="gateOut">Đăng xuất</button>
     </div>
     <p class="lg-copy">© 2026 Nguyễn Huỳnh Anh (Alex Nguyen). Thuộc bộ công cụ GOR.</p>
   </div>
@@ -875,8 +889,8 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-gr
       <p class="status" id="s-status" role="status"></p>
     </form>
     <section class="panel need-grant" id="grantPanel" style="max-width:760px" aria-labelledby="grantTitle">
-      <div class="h2row"><h2 id="grantTitle">Quyền thêm máy</h2><span class="count" id="g-count"></span></div>
-      <p class="hint">Chỉ Super Admin và Admin (CEO) thấy mục này. Admin, CTO/COO và Manager có sẵn quyền theo vai trò. Tick thêm tài khoản khác (VD: nhân viên sales) để họ được thêm và sửa máy; máy họ lưu sẽ chờ Super Admin duyệt.</p>
+      <div class="h2row"><h2 id="grantTitle">Quyền truy cập</h2><span class="count" id="g-count"></span></div>
+      <p class="hint">Chỉ Super Admin vào Q-Alexios mặc định. Tài khoản khác cần được tick <b>Truy cập</b>; khi đã truy cập, họ làm được gì vẫn theo vai trò: Admin, CTO/COO, Manager tự có quyền thêm máy, tài khoản khác cần tick thêm <b>Thêm máy</b> (máy họ lưu chờ Super Admin duyệt). Ai đăng nhập mà chưa có quyền sẽ hiện ở đầu danh sách với nhãn "Đang xin quyền truy cập".</p>
       <label class="search" for="g-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="g-search" type="search" placeholder="Tìm tên hoặc tên đăng nhập…" aria-label="Tìm tài khoản"></label>
       <div class="glist" id="g-list" role="list"></div>
       <p class="status" id="g-status" role="status"></p>
@@ -2765,43 +2779,97 @@ async function loadGrant(){
   if (isSuper || myRole === "admin") renderGrants();
 }
 let grants = new Set(), people = [];
+let access = new Map();
 async function loadPeople(){
   const {data} = await sb.from("profiles").select("id,full_name,username,role").order("full_name");
-  people = data || []; renderGrants();
+  people = data || []; await loadAccess();
+}
+async function loadAccess(){
+  const {data} = await sb.from("quote_access").select("user_id,approved,requested_at");
+  access = new Map((data || []).map(r => [r.user_id, r])); renderGrants();
+}
+/* Bị thu quyền truy cập khi đang mở ứng dụng: quay về màn hình chờ duyệt */
+async function recheckAccess(){
+  if (isSuper || !session) return;
+  const {data: acc} = await sb.from("quote_access").select("approved").eq("user_id", session.user.id).maybeSingle();
+  if (!acc || !acc.approved) { entered = false; if (channel) { sb.removeChannel(channel); channel = null; } products = new Map(); await showGate(false); }
 }
 function renderGrants(){
   const box = $("g-list"); if (!box) return;
   const RN = {super_admin: "Super Admin", admin: "Admin (CEO)", manager: "Manager", user: "User", cto_coo: "CTO/COO"};
   const q = key($("g-search").value || "");
-  const list = people.filter(p => !q || key((p.full_name || "") + " " + (p.username || "")).includes(q));
-  box.innerHTML = list.length ? "" : `<p class="hint">Không có tài khoản nào khớp.</p>`;
+  const hasAcc = p => p.role === "super_admin" || !!(access.get(p.id) || {}).approved;
+  const pending = p => { const a = access.get(p.id); return a && !a.approved; };
+  const list = people.filter(p => !q || key((p.full_name || "") + " " + (p.username || "")).includes(q))
+    .sort((a, b) => (pending(b) - pending(a)) || vsort(a.full_name || a.username || "", b.full_name || b.username || ""));
+  box.innerHTML = list.length ? `<div class="grow ghead" aria-hidden="true"><span class="gm"></span><span class="gc">Truy cập</span><span class="gc">Thêm máy</span></div>` : `<p class="hint">Không có tài khoản nào khớp.</p>`;
+  const say = (cls, t) => { $("g-status").className = "status " + cls; $("g-status").textContent = t; };
   list.forEach(p => {
-    const byRole = ROLE_EDIT.includes(p.role), on = byRole || grants.has(p.id), id = "g-" + p.id;
-    const row = document.createElement("div"); row.className = "grow"; row.setAttribute("role", "listitem");
-    row.innerHTML = `<input type="checkbox" id="${id}" ${on ? "checked" : ""} ${byRole ? "disabled" : ""}><label class="gm" for="${id}"><b>${esc(p.full_name || p.username || "(chưa đặt tên)")}</b><small>${esc(p.username || "")}</small></label><span class="gr">${esc(RN[p.role] || p.role || "")}${byRole ? " · theo vai trò" : ""}</span>`;
-    if (!byRole) row.querySelector("input").addEventListener("change", async e => {
-      const cb = e.target; cb.disabled = true; $("g-status").className = "status"; $("g-status").textContent = "Đang lưu…";
-      const r = cb.checked ? await sb.from("quote_editors").insert({user_id: p.id, granted_by: session.user.id})
+    const sup = p.role === "super_admin", acc = hasAcc(p), byRole = ROLE_EDIT.includes(p.role), ed = byRole || grants.has(p.id);
+    const nm = p.full_name || p.username || "(chưa đặt tên)";
+    const row = document.createElement("div"); row.className = "grow" + (pending(p) ? " wait" : ""); row.setAttribute("role", "listitem");
+    row.innerHTML = `<div class="gm"><b>${esc(nm)}</b><small>${esc(p.username || "")} · ${esc(RN[p.role] || p.role || "")}</small>${pending(p) ? '<span class="gwait">Đang xin quyền truy cập</span>' : ""}</div>
+      <label class="gc"><input type="checkbox" data-k="acc" ${acc ? "checked" : ""} ${sup ? "disabled" : ""} aria-label="Cho ${esc(nm)} truy cập"><span>${sup ? "Luôn có" : acc ? "Có" : "Không"}</span></label>
+      <label class="gc"><input type="checkbox" data-k="ed" ${ed ? "checked" : ""} ${byRole || !acc ? "disabled" : ""} aria-label="Cho ${esc(nm)} thêm máy"><span>${byRole ? "Theo vai trò" : ed ? "Có" : "Không"}</span></label>`;
+    if (!acc) row.querySelector('[data-k="ed"]').closest("label").title = "Cấp quyền truy cập trước";
+    const ca = row.querySelector('[data-k="acc"]');
+    if (!sup) ca.addEventListener("change", async () => {
+      ca.disabled = true; say("", "Đang lưu…");
+      const r = ca.checked
+        ? await sb.from("quote_access").upsert({user_id: p.id, approved: true, approved_by: session.user.id, approved_at: new Date().toISOString()})
+        : await sb.from("quote_access").delete().eq("user_id", p.id);
+      ca.disabled = false;
+      if (r.error) { ca.checked = !ca.checked; say("err", "Không lưu được: " + r.error.message); return; }
+      if (ca.checked) access.set(p.id, {user_id: p.id, approved: true}); else access.delete(p.id);
+      say("ok", (ca.checked ? "Đã cho " + nm + " truy cập Q-Alexios" + (byRole || grants.has(p.id) ? ", kèm quyền thêm máy." : ".") : "Đã thu quyền truy cập của " + nm + "."));
+      renderGrants();
+    });
+    const ce = row.querySelector('[data-k="ed"]');
+    if (!byRole && acc) ce.addEventListener("change", async () => {
+      ce.disabled = true; say("", "Đang lưu…");
+      const r = ce.checked ? await sb.from("quote_editors").insert({user_id: p.id, granted_by: session.user.id})
                            : await sb.from("quote_editors").delete().eq("user_id", p.id);
-      cb.disabled = false;
-      if (r.error) { cb.checked = !cb.checked; $("g-status").className = "status err"; $("g-status").textContent = "Không lưu được: " + r.error.message; return; }
-      if (cb.checked) grants.add(p.id); else grants.delete(p.id);
-      $("g-status").className = "status ok"; $("g-status").textContent = (cb.checked ? "Đã cấp quyền thêm máy cho " : "Đã bỏ quyền thêm máy của ") + (p.full_name || p.username) + ".";
+      ce.disabled = false;
+      if (r.error) { ce.checked = !ce.checked; say("err", "Không lưu được: " + r.error.message); return; }
+      if (ce.checked) grants.add(p.id); else grants.delete(p.id);
+      say("ok", (ce.checked ? "Đã cấp quyền thêm máy cho " : "Đã bỏ quyền thêm máy của ") + nm + ".");
       renderGrants();
     });
     box.appendChild(row);
   });
-  $("g-count").textContent = people.filter(p => ROLE_EDIT.includes(p.role) || grants.has(p.id)).length + "/" + people.length + " tài khoản có quyền";
+  const nAcc = people.filter(hasAcc).length, nWait = people.filter(pending).length;
+  $("g-count").textContent = nAcc + "/" + people.length + " tài khoản được truy cập" + (nWait ? " · " + nWait + " chờ duyệt" : "");
 }
 $("g-search").addEventListener("input", renderGrants);
 /* ---------- Đăng nhập ---------- */
 let channel = null, entered = false;
+/* Cổng truy cập: chỉ Super Admin vào mặc định; tài khoản khác phải được duyệt (bảng quote_access) */
+let gating = false, gateCh = null;
+function hideGate(){ $("gateBox").hidden = true; if (gateCh) { sb.removeChannel(gateCh); gateCh = null; } }
+async function showGate(isNew){
+  $("appView").hidden = true; $("loginView").hidden = false; $("loginBox").hidden = true; $("recoverBox").hidden = true; $("gateBox").hidden = false;
+  const {data: prof} = await sb.from("profiles").select("full_name,username").eq("id", session.user.id).maybeSingle();
+  $("gateName").textContent = (prof && (prof.full_name || prof.username)) || (session.user.email || "").split("@")[0];
+  if (isNew) await sb.from("quote_access").insert({user_id: session.user.id, approved: false});
+  if (!gateCh) gateCh = sb.channel("gate").on("postgres_changes", {event: "*", schema: "public", table: "quote_access", filter: "user_id=eq." + session.user.id}, () => enterApp()).subscribe();
+}
+$("gateCheck").addEventListener("click", async () => { $("gateStatus").className = "status"; $("gateStatus").textContent = "Đang kiểm tra…"; await enterApp(); if (!entered) $("gateStatus").textContent = "Chưa được duyệt. Bạn có thể nhắn Super Admin để được duyệt nhanh hơn."; });
+$("gateOut").addEventListener("click", () => sb.auth.signOut());
 async function enterApp(){
-  $("loginView").hidden = true; $("appView").hidden = false;
-  if (entered) return; entered = true;
+  if (entered) { $("loginView").hidden = true; $("appView").hidden = false; return; }
+  if (gating || !session) return; gating = true;
+  let role;
+  try {
+    ({data: role} = await sb.rpc("get_my_role"));
+    if (role !== "super_admin") {
+      const {data: acc} = await sb.from("quote_access").select("approved").eq("user_id", session.user.id).maybeSingle();
+      if (!acc || !acc.approved) { await showGate(!acc); return; }
+    }
+  } finally { gating = false; }
+  hideGate(); $("loginView").hidden = true; $("appView").hidden = false;
+  entered = true;
   show("lib"); renderLib();
   $("todayPill").textContent = "Thư viện máy · " + longDate(new Date());
-  const {data: role} = await sb.rpc("get_my_role");
   setRole(role); await loadGrant(); fillSettings();
   const ROLES = {super_admin: "Super Admin", admin: "Admin", manager: "Manager", user: "User", cto_coo: "CTO/COO"};
   if (role) { $("meRole").textContent = ROLES[role] || role; $("meRole").hidden = false; }
@@ -2810,12 +2878,14 @@ async function enterApp(){
   $("sheetMe").textContent = $("meName").textContent + ($("meRole").hidden ? "" : " · " + $("meRole").textContent);
   ME = {name: (prof && prof.full_name) || "", email: /internal\.saticus\.local$/.test(session.user.email || "") ? "" : (session.user.email || "")};
   await Promise.all([loadSettings(), loadProducts(), loadTaxo(), loadSnippets(), (isSuper || role === "admin") ? loadPeople() : null]);
+  const gk = isSuper || role === "admin";
   channel = sb.channel("bao-gia")
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_products"}, () => loadProducts())
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_settings"}, () => loadSettings())
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_snippets"}, () => loadSnippets())
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_taxonomy"}, () => loadTaxo())
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_editors"}, () => loadGrant())
+    .on("postgres_changes", {event: "*", schema: "public", table: "quote_access"}, () => { if (gk) loadAccess(); else recheckAccess(); })
     .subscribe();
 }
 /* Thông báo trên trang đăng nhập: khung có icon; trường lỗi viền đỏ và nhận focus */
@@ -2833,7 +2903,7 @@ function setBusy(on){
   const btn = $("lg-btn"); btn.disabled = on; btn.classList.toggle("busy", on);
   btn.querySelector(".lbl").textContent = on ? "Đang đăng nhập" : "Đăng nhập";
 }
-function showLogin(msg){ $("appView").hidden = true; $("loginView").hidden = false; $("recoverBox").hidden = true; $("loginBox").hidden = false; if (msg != null) showMsg("error", msg); }
+function showLogin(msg){ hideGate(); $("appView").hidden = true; $("loginView").hidden = false; $("recoverBox").hidden = true; $("loginBox").hidden = false; if (msg != null) showMsg("error", msg); }
 ["lg-user","lg-pass"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("bad")));
 $("lg-eye").addEventListener("click", () => {
   const show = $("lg-pass").type === "password"; $("lg-pass").type = show ? "text" : "password";
@@ -2876,7 +2946,7 @@ $("logout").addEventListener("click", async () => { await sb.auth.signOut(); });
   sb.auth.onAuthStateChange((event, sess) => {
     session = sess;
     if (sess) setTimeout(enterApp, 0);
-    else { entered = false; granted = false; setRole(""); if (channel) { sb.removeChannel(channel); channel = null; } products = new Map(); showLogin(""); }
+    else { entered = false; granted = false; setRole(""); hideGate(); if (channel) { sb.removeChannel(channel); channel = null; } products = new Map(); showLogin(""); }
   });
 })();
 </script>
