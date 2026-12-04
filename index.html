@@ -250,7 +250,10 @@ details.box[open] summary{margin-bottom:10px}
 .qgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
 .qform{display:flex;flex-direction:column;gap:20px;min-width:0}
 .qitems{display:flex;flex-direction:column;gap:12px}
-.qitem{background:var(--card-2);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.qitem{background:var(--card-2);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.qitem .qx{all:unset;box-sizing:border-box;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
+.qitem .qx:hover{background:var(--red-bg);color:var(--red)}
+.qitem .qx:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .qitem input,.qitem select{background:var(--card)}
 .qitem .hd{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center}
 .qitem .ic{width:44px;height:44px;border-radius:12px;background:var(--card);display:grid;place-items:center;color:var(--ink)}
@@ -1435,7 +1438,7 @@ function renderItems(){
     const nScope = (p.scope||[]).filter(x => !x.opt).length, nOpt = (p.scope||[]).filter(x => x.opt).length;
     d.innerHTML = `<div class="hd"><span class="ic">${ICON_MACHINE}</span>
         <div style="min-width:0"><div class="nm">${esc(p.model || p.name)}</div><div class="sub">${esc([p.name, p.maker].filter(Boolean).join(" · "))} · Cấu hình tiêu chuẩn</div></div>
-        <button class="btn sm ghost danger" type="button" data-a="rm" aria-label="Bỏ ${esc(p.model || p.name)} khỏi báo giá">Bỏ</button></div>
+        <button class="qx" type="button" data-a="rm" title="Bỏ khỏi báo giá" aria-label="Bỏ ${esc(p.model || p.name)} khỏi báo giá"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="qp">
         <label for="qi-p-${idx}"><span>Đơn giá chưa VAT <span class="req" aria-hidden="true">*</span></span><span class="money"><input id="qi-p-${idx}" inputmode="numeric" placeholder="0" aria-required="true" value="${ln.price ? vnd(num(ln.price)) : ""}"><span>VNĐ</span></span></label>
         <label for="qi-q-${idx}">Số lượng<input id="qi-q-${idx}" class="num" inputmode="numeric" value="${esc(ln.qty)}"></label>
