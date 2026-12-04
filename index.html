@@ -485,7 +485,14 @@ input[readonly],textarea[readonly]{background:var(--card-2)}
   .tabbar button{color:var(--muted)}
   .tabbar [aria-current="page"]{color:var(--sc-brand)}
 }
-body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin{display:none!important}
+body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-grant) .need-grant{display:none!important}
+.glist{display:flex;flex-direction:column;margin-top:10px;border-top:1px solid var(--border)}
+.grow{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--border)}
+.grow .gm{flex:1;min-width:0}
+.grow .gm b{display:block;font-size:14px;font-weight:600}
+.grow .gm small{color:var(--muted);font-size:12.5px}
+.grow .gr{font-size:12px;color:var(--muted);white-space:nowrap}
+.grow input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--ink)}
 .xfix{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .xfix .row1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .xfix .row1 input{flex:1 1 220px}
@@ -823,6 +830,13 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin{display:none!imp
       <div class="btns"><button class="btn primary" type="submit" id="s-save">Lưu cài đặt</button></div>
       <p class="status" id="s-status" role="status"></p>
     </form>
+    <section class="panel need-grant" id="grantPanel" style="max-width:760px" aria-labelledby="grantTitle">
+      <div class="h2row"><h2 id="grantTitle">Quyền thêm máy</h2><span class="count" id="g-count"></span></div>
+      <p class="hint">Chỉ Super Admin và Admin (CEO) thấy mục này. Admin, CTO/COO và Manager có sẵn quyền theo vai trò. Tick thêm tài khoản khác (VD: nhân viên sales) để họ được thêm và sửa máy; máy họ lưu sẽ chờ Super Admin duyệt.</p>
+      <label class="search" for="g-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="g-search" type="search" placeholder="Tìm tên hoặc tên đăng nhập…" aria-label="Tìm tài khoản"></label>
+      <div class="glist" id="g-list" role="list"></div>
+      <p class="status" id="g-status" role="status"></p>
+    </section>
   </section>
   <div class="foot">© 2026 Nguyễn Huỳnh Anh (Alex Nguyen). Thuộc bộ công cụ GOR.</div>
 </main>
@@ -1105,7 +1119,7 @@ const brandOf = p => (p.maker || "").trim() || NO;
 const vsort = (a, b) => a.localeCompare(b, "vi", {sensitivity: "base"});
 function today(){ const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); }
 
-let sb = null, session = null, canAdmin = false, isSuper = false, canEdit = false, myRole = "";
+let sb = null, session = null, canAdmin = false, isSuper = false, canEdit = false, myRole = "", granted = false, needsReview = false;
 let products = new Map(), settings = {...DEFAULT_SETTINGS};
 let fCat = LS.get("bg_fcat") || "", fBrand = LS.get("bg_fbrand") || "";
 let selected = LS.get("bg_sel") || [];                // id model đã chọn, theo thứ tự chọn
@@ -1624,7 +1638,7 @@ function saveDraft(){ LS.set(DRAFT, {id: editingId, at: Date.now(), data: editor
 function clearDraft(){ try { localStorage.removeItem(DRAFT); } catch(e){} }
 
 function openEditor(id, opts = {}){
-  if (!canEdit) { toast("Tài khoản của bạn chỉ xem và tạo báo giá. Cần Manager trở lên để thêm hoặc sửa máy."); return; }
+  if (!canEdit) { toast("Tài khoản của bạn chỉ xem và tạo báo giá. Muốn thêm hoặc sửa máy, nhờ Super Admin hoặc CEO cấp quyền ở Cài đặt."); return; }
   editingId = id; dupAck = false; warnAck = false; bodyUndo = null; scopeUndo = null; $("t-undo").hidden = true; $("t-status").textContent = "";
   ["p-skelBox","p-snipBox","p-sSnipBox"].forEach(x => $(x).hidden = true);
   ["t-skel","t-snip","p-sSnipOpen"].forEach(x => $(x).setAttribute("aria-expanded", "false"));
@@ -1675,7 +1689,7 @@ function setReviewUI(p){
   $("p-save").textContent = dr ? "Lưu, chưa duyệt" : "Lưu máy";
   if (dr) $("p-reviewTxt").textContent = "Model này chưa được đưa vào báo giá." + (p.source ? " Nguồn: " + p.source + "." : "")
     + (isSuper ? " Đọc lại, sửa nếu cần, rồi bấm Duyệt và lưu." : " Chỉ Super Admin duyệt được model này.");
-  if (myRole === "manager") {
+  if (needsReview) {
     $("p-review").hidden = false; $("p-save").textContent = "Lưu, gửi duyệt";
     if (!dr) $("p-reviewTxt").textContent = p ? "Sau khi lưu, model này tạm rút khỏi báo giá và chờ Super Admin duyệt lại." : "Model mới sẽ chờ Super Admin duyệt trước khi dùng được trong báo giá.";
   }
@@ -2622,11 +2636,53 @@ async function loadSettings(){
 
 /* ---------- Phân quyền theo cấp GOR (cơ sở dữ liệu cũng chặn, xem supabase/007_phan_quyen.sql) ----------
    Mọi tài khoản: xem, tạo và xuất báo giá. Super Admin, Admin, Manager: thêm/sửa model, mục mẫu.
-   Super Admin, Admin, CTO/COO: xóa model, dòng máy & hãng, cài đặt. Chỉ Super Admin duyệt. Manager lưu thì về chờ duyệt. */
+   Super Admin, Admin, CTO/COO: xóa model, dòng máy & hãng, cài đặt. Chỉ Super Admin duyệt. Manager lưu thì về chờ duyệt.
+   Super Admin và Admin (CEO) cấp thêm quyền thêm/sửa máy cho từng tài khoản (supabase/009_quyen_them_may.sql). */
+const ROLE_EDIT = ["super_admin", "admin", "cto_coo", "manager"];
 function setRole(role){
-  myRole = role || ""; isSuper = myRole === "super_admin"; canAdmin = isSuper || myRole === "admin" || myRole === "cto_coo"; canEdit = canAdmin || myRole === "manager";
+  myRole = role || ""; isSuper = myRole === "super_admin"; canAdmin = isSuper || myRole === "admin" || myRole === "cto_coo";
+  /* Thêm/sửa máy: theo vai trò, hoặc được Super Admin/CEO cấp riêng (bảng quote_editors) */
+  canEdit = ROLE_EDIT.includes(myRole) || (!!myRole && granted);
+  needsReview = canEdit && !canAdmin;   /* Manager và tài khoản được cấp riêng: lưu xong chờ duyệt */
   document.body.classList.toggle("can-edit", canEdit); document.body.classList.toggle("can-admin", canAdmin);
+  document.body.classList.toggle("can-grant", isSuper || myRole === "admin");
 }
+async function loadGrant(){
+  const {data, error} = await sb.from("quote_editors").select("user_id");
+  grants = error ? new Set() : new Set((data || []).map(x => x.user_id));
+  granted = !!(session && grants.has(session.user.id)); setRole(myRole);
+  if (isSuper || myRole === "admin") renderGrants();
+}
+let grants = new Set(), people = [];
+async function loadPeople(){
+  const {data} = await sb.from("profiles").select("id,full_name,username,role").order("full_name");
+  people = data || []; renderGrants();
+}
+function renderGrants(){
+  const box = $("g-list"); if (!box) return;
+  const RN = {super_admin: "Super Admin", admin: "Admin (CEO)", manager: "Manager", user: "User", cto_coo: "CTO/COO"};
+  const q = key($("g-search").value || "");
+  const list = people.filter(p => !q || key((p.full_name || "") + " " + (p.username || "")).includes(q));
+  box.innerHTML = list.length ? "" : `<p class="hint">Không có tài khoản nào khớp.</p>`;
+  list.forEach(p => {
+    const byRole = ROLE_EDIT.includes(p.role), on = byRole || grants.has(p.id), id = "g-" + p.id;
+    const row = document.createElement("div"); row.className = "grow"; row.setAttribute("role", "listitem");
+    row.innerHTML = `<input type="checkbox" id="${id}" ${on ? "checked" : ""} ${byRole ? "disabled" : ""}><label class="gm" for="${id}"><b>${esc(p.full_name || p.username || "(chưa đặt tên)")}</b><small>${esc(p.username || "")}</small></label><span class="gr">${esc(RN[p.role] || p.role || "")}${byRole ? " · theo vai trò" : ""}</span>`;
+    if (!byRole) row.querySelector("input").addEventListener("change", async e => {
+      const cb = e.target; cb.disabled = true; $("g-status").className = "status"; $("g-status").textContent = "Đang lưu…";
+      const r = cb.checked ? await sb.from("quote_editors").insert({user_id: p.id, granted_by: session.user.id})
+                           : await sb.from("quote_editors").delete().eq("user_id", p.id);
+      cb.disabled = false;
+      if (r.error) { cb.checked = !cb.checked; $("g-status").className = "status err"; $("g-status").textContent = "Không lưu được: " + r.error.message; return; }
+      if (cb.checked) grants.add(p.id); else grants.delete(p.id);
+      $("g-status").className = "status ok"; $("g-status").textContent = (cb.checked ? "Đã cấp quyền thêm máy cho " : "Đã bỏ quyền thêm máy của ") + (p.full_name || p.username) + ".";
+      renderGrants();
+    });
+    box.appendChild(row);
+  });
+  $("g-count").textContent = people.filter(p => ROLE_EDIT.includes(p.role) || grants.has(p.id)).length + "/" + people.length + " tài khoản có quyền";
+}
+$("g-search").addEventListener("input", renderGrants);
 /* ---------- Đăng nhập ---------- */
 let channel = null, entered = false;
 async function enterApp(){
@@ -2635,19 +2691,20 @@ async function enterApp(){
   show("lib"); renderLib();
   $("todayPill").textContent = "Thư viện máy · " + longDate(new Date());
   const {data: role} = await sb.rpc("get_my_role");
-  setRole(role); fillSettings();
+  setRole(role); await loadGrant(); fillSettings();
   const ROLES = {super_admin: "Super Admin", admin: "Admin", manager: "Manager", user: "User", cto_coo: "CTO/COO"};
   if (role) { $("meRole").textContent = ROLES[role] || role; $("meRole").hidden = false; }
   const {data: prof} = await sb.from("profiles").select("full_name").eq("id", session.user.id).maybeSingle();
   $("meName").textContent = (prof && prof.full_name) || (session.user.email || "").split("@")[0];
   $("sheetMe").textContent = $("meName").textContent + ($("meRole").hidden ? "" : " · " + $("meRole").textContent);
   ME = {name: (prof && prof.full_name) || "", email: /internal\.saticus\.local$/.test(session.user.email || "") ? "" : (session.user.email || "")};
-  await Promise.all([loadSettings(), loadProducts(), loadTaxo(), loadSnippets()]);
+  await Promise.all([loadSettings(), loadProducts(), loadTaxo(), loadSnippets(), (isSuper || role === "admin") ? loadPeople() : null]);
   channel = sb.channel("bao-gia")
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_products"}, () => loadProducts())
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_settings"}, () => loadSettings())
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_snippets"}, () => loadSnippets())
     .on("postgres_changes", {event: "*", schema: "public", table: "quote_taxonomy"}, () => loadTaxo())
+    .on("postgres_changes", {event: "*", schema: "public", table: "quote_editors"}, () => loadGrant())
     .subscribe();
 }
 /* Thông báo trên trang đăng nhập: khung có icon; trường lỗi viền đỏ và nhận focus */
@@ -2708,7 +2765,7 @@ $("logout").addEventListener("click", async () => { await sb.auth.signOut(); });
   sb.auth.onAuthStateChange((event, sess) => {
     session = sess;
     if (sess) setTimeout(enterApp, 0);
-    else { entered = false; setRole(""); if (channel) { sb.removeChannel(channel); channel = null; } products = new Map(); showLogin(""); }
+    else { entered = false; granted = false; setRole(""); if (channel) { sb.removeChannel(channel); channel = null; } products = new Map(); showLogin(""); }
   });
 })();
 </script>
