@@ -329,6 +329,13 @@ details.box[open] summary{margin-bottom:10px}
 .toast.up{bottom:96px}
 .dlg{position:fixed;inset:0;z-index:35;background:color-mix(in srgb,var(--text) 45%,transparent);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:24px 16px}
 .dlg-box{width:100%;max-width:900px;background:var(--bg);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.dlg.ask{align-items:center}
+.dlg.ask .dlg-box{max-width:460px;background:var(--card);padding:22px;gap:12px;box-shadow:var(--shadow-lg)}
+.dlg.ask h2{margin:0;font-size:19px}
+.dlg.ask #askBody{font-size:14.5px;color:var(--muted)}
+.dlg.ask #askBody p{margin:0 0 8px}
+.dlg.ask #askBody b{color:var(--text)}
+.dlg.ask .btns{justify-content:flex-end;margin-top:4px}
 
 /* Bản in báo giá (mô phỏng file Excel) */
 .preview-shell{overflow-x:auto;min-width:0;border-radius:14px;background:var(--track-bg);padding:16px}
@@ -890,6 +897,10 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-gr
   <button type="button" data-go="new" class="need-edit"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>Thêm máy</button>
   <button type="button" data-go="more" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>Khác</button>
 </nav>
+<div class="dlg ask" id="askDlg" hidden role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askBody">
+  <div class="dlg-box"><h2 id="askTitle"></h2><div id="askBody"></div>
+    <div class="btns"><button class="btn" type="button" id="askNo">Hủy</button><button class="btn primary" type="button" id="askYes"></button></div></div>
+</div>
 <div class="sheet" id="moreSheet" hidden role="dialog" aria-modal="true" aria-label="Mục khác">
   <div class="inner">
     <p class="eyebrow" id="sheetMe" style="padding:0 4px 6px"></p>
@@ -2568,10 +2579,41 @@ async function addTaxo(kind){
   if (error) { txStatus(kind, "err", "Không thêm được: " + error.message); return; }
   inp.value = ""; await loadTaxo(); txStatus(kind, "ok", "Đã thêm " + lb + " " + name + "."); inp.focus();
 }
+/* Hộp hỏi xác nhận: trả về true khi bấm nút đồng ý */
+function askBox(title, html, yes){
+  return new Promise(res => {
+    const d = $("askDlg"), back = document.activeElement;
+    $("askTitle").textContent = title; $("askBody").innerHTML = html; $("askYes").textContent = yes;
+    const done = v => { d.hidden = true; $("askYes").onclick = $("askNo").onclick = d.onclick = d.onkeydown = null; if (back && back.focus) back.focus(); res(v); };
+    $("askYes").onclick = () => done(true); $("askNo").onclick = () => done(false);
+    d.onclick = e => { if (e.target === d) done(false); };
+    d.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); done(false); } };
+    d.hidden = false; $("askNo").focus();
+  });
+}
+/* Ghép danh mục "old" vào "target": chuyển hết model sang target rồi xóa old khỏi danh mục */
+async function mergeTaxo(kind, old, target){
+  const lb = TX[kind].label, f = TX[kind].field, n = usage(kind, old), nt = usage(kind, target);
+  const ok = await askBox("Ghép " + lb + " trùng tên?",
+    `<p>Đã có ${lb} <b>${esc(target)}</b>. Bạn muốn ghép <b>${esc(old)}</b> vào <b>${esc(target)}</b> thành một?</p>` +
+    `<p>${n ? n + " model của " + esc(old) + " sẽ chuyển sang " + esc(target) + " (tổng " + (n + nt) + " model)" : esc(old) + " chưa có model nào"}, và ${esc(old)} sẽ bị xóa khỏi danh mục. Sau khi ghép không tự tách lại được.</p>`,
+    "Ghép làm một");
+  if (!ok) { txStatus(kind, "", "Chưa đổi tên. " + lb[0].toUpperCase() + lb.slice(1) + " " + old + " giữ nguyên."); return; }
+  if (n) { const {error} = await sb.from("quote_products").update({[f]: target}).eq(f, old);
+    if (error) { txStatus(kind, "err", "Không chuyển được model: " + error.message); return; } }
+  const row = taxo[kind].find(x => x.name === old);
+  if (row) { const {error} = await sb.from("quote_taxonomy").delete().eq("id", row.id);
+    if (error) txStatus(kind, "err", "Đã chuyển model nhưng chưa xóa được " + old + ": " + error.message); }
+  if (kind === "category" && fCat === old) fCat = target;
+  if (kind === "brand" && fBrand === old) fBrand = target;
+  saveFilters(); await loadTaxo(); await loadProducts(); renderTaxo();
+  txStatus(kind, "ok", "Đã ghép " + old + " vào " + target + (n ? ", chuyển " + n + " model." : "."));
+}
 async function renameTaxo(kind, old, nv){
   nv = norm(nv); const lb = TX[kind].label, f = TX[kind].field;
   if (!nv || nv === old) { renderTaxo(); return; }
-  if (taxoNames(kind).some(x => x !== old && key(x) === key(nv))) { txStatus(kind, "err", "Đã có " + lb + " " + nv + "."); return; }
+  const same = taxoNames(kind).find(x => x !== old && key(x) === key(nv));
+  if (same) return mergeTaxo(kind, old, same);
   const row = taxo[kind].find(x => x.name === old); if (!row) return;
   const {error} = await sb.from("quote_taxonomy").update({name: nv}).eq("id", row.id);
   if (error) { txStatus(kind, "err", "Không đổi được tên: " + error.message); return; }
