@@ -524,11 +524,12 @@ input[readonly],textarea[readonly]{background:var(--card-2)}
   .tabbar [aria-current="page"]{color:var(--sc-brand)}
 }
 body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-grant) .need-grant{display:none!important}
+#grantPanel .search{flex:0 0 auto}
 .glist{display:flex;flex-direction:column;margin-top:10px;border-top:1px solid var(--border)}
 .grow{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--border)}
-.grow .gm{flex:1;min-width:0}
+.grow .gm{flex:1;min-width:0;display:block;margin:0;color:var(--text);font-weight:400;cursor:pointer}
 .grow .gm b{display:block;font-size:14px;font-weight:600}
-.grow .gm small{color:var(--muted);font-size:12.5px}
+.grow .gm small{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
 .grow .gr{font-size:12px;color:var(--muted);white-space:nowrap}
 .grow input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--ink)}
 .xfix{display:flex;flex-direction:column;gap:8px;margin-top:8px}
