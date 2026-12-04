@@ -554,8 +554,8 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin{display:none!imp
       <button class="btn primary need-edit" type="button" id="l-new">+ Thêm máy</button>
     </div>
     <div class="filters">
-      <div class="chips" id="f-cat" role="group" aria-label="Lọc theo dòng máy"></div>
-      <div class="chips sub" id="f-brand" role="group" aria-label="Lọc theo hãng"></div>
+      <div class="chips" id="f-brand" role="group" aria-label="Lọc theo hãng"></div>
+      <div class="chips sub" id="f-cat" role="group" aria-label="Lọc theo dòng máy"></div>
     </div>
     <p class="count" id="l-count" aria-live="polite"></p>
     <div class="mgrid" id="l-list"></div>
@@ -1162,21 +1162,22 @@ function chipBtn(label, n, on, onClick){
   b.innerHTML = `<span>${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}`; b.addEventListener("click", onClick); return b;
 }
 function renderFilters(){
+  /* Hàng trên: hãng. Hàng dưới: dòng máy của hãng đang chọn */
   const all = [...products.values()];
-  const cats = [...new Set([...taxoNames("category"), ...all.map(catOf)])].sort(vsort);
-  if (fCat && !cats.includes(fCat)) fCat = "";
-  const inCat = all.filter(p => !fCat || catOf(p) === fCat);
-  const brands = [...new Set([...(fCat ? [] : taxoNames("brand")), ...inCat.map(brandOf)])].sort(vsort);
+  const brands = [...new Set([...taxoNames("brand"), ...all.map(brandOf)])].filter(Boolean).sort(vsort);
   if (fBrand && !brands.includes(fBrand)) fBrand = "";
-  const fc = $("f-cat"); fc.innerHTML = "";
-  fc.appendChild(chipBtn("Tất cả", all.length, !fCat, () => { fCat = ""; fBrand = ""; saveFilters(); renderLib(); }));
-  cats.forEach(cname => fc.appendChild(chipBtn(cname, all.filter(p => catOf(p) === cname).length, fCat === cname, () => { fCat = cname; fBrand = ""; saveFilters(); renderLib(); })));
+  const inBrand = all.filter(p => !fBrand || brandOf(p) === fBrand);
+  const cats = [...new Set([...(fBrand ? [] : taxoNames("category")), ...inBrand.map(catOf)])].filter(Boolean).sort(vsort);
+  if (fCat && !cats.includes(fCat)) fCat = "";
   const fb = $("f-brand"); fb.innerHTML = "";
-  if (brands.length > 1 || fBrand) {
-    fb.appendChild(chipBtn("Mọi hãng", null, !fBrand, () => { fBrand = ""; saveFilters(); renderLib(); }));
-    brands.forEach(bn => fb.appendChild(chipBtn(bn, inCat.filter(p => brandOf(p) === bn).length, fBrand === bn, () => { fBrand = bn; saveFilters(); renderLib(); })));
+  fb.appendChild(chipBtn("Tất cả", all.length, !fBrand, () => { fBrand = ""; fCat = ""; saveFilters(); renderLib(); }));
+  brands.forEach(bn => fb.appendChild(chipBtn(bn, all.filter(p => brandOf(p) === bn).length, fBrand === bn, () => { fBrand = bn; fCat = ""; saveFilters(); renderLib(); })));
+  const fc = $("f-cat"); fc.innerHTML = "";
+  if (cats.length > 1 || fCat) {
+    fc.appendChild(chipBtn("Mọi dòng máy", null, !fCat, () => { fCat = ""; saveFilters(); renderLib(); }));
+    cats.forEach(cname => fc.appendChild(chipBtn(cname, inBrand.filter(p => catOf(p) === cname).length, fCat === cname, () => { fCat = cname; saveFilters(); renderLib(); })));
   }
-  fb.hidden = !fb.children.length;
+  fc.hidden = !fc.children.length;
   // gợi ý khi nhập máy mới
   $("dl-origin").innerHTML = [...new Set(all.map(p => (p.origin||"").trim()).filter(Boolean))].sort(vsort).map(x => `<option value="${esc(x)}">`).join("");
   fillTaxoSelects();
@@ -1212,7 +1213,7 @@ function renderLib(){
   $("l-draft").hidden = !nDraft; $("l-draft").textContent = "Chờ duyệt (" + nDraft + ")"; $("l-draft").setAttribute("aria-pressed", String(onlyDraft));
   const list = [...products.values()].filter(p => (!fCat || catOf(p) === fCat) && (!fBrand || brandOf(p) === fBrand) && matchSearch(p, q) && (!onlyDraft || isDraft(p)))
     .sort((a, b) => vsort(catOf(a), catOf(b)) || vsort(brandOf(a), brandOf(b)) || vsort(a.model || "", b.model || ""));
-  $("l-count").textContent = list.length + " máy" + (fCat ? " · " + fCat : "") + (fBrand ? " · " + fBrand : "");
+  $("l-count").textContent = list.length + " máy" + (fBrand ? " · " + fBrand : "") + (fCat ? " · " + fCat : "");
   const box = $("l-list"); box.innerHTML = "";
   if (!products.size) { box.innerHTML = `<div class="empty" style="grid-column:1/-1">Thư viện chưa có máy nào. Bấm "+ Thêm máy", hoặc gửi catalog cho Claude để nạp vào.</div>`; renderSelbar(); return; }
   if (!list.length) {
