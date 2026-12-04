@@ -219,6 +219,30 @@ details.box[open] summary{margin-bottom:10px}
 .chip-f .n{font-weight:500;opacity:.6;font-variant-numeric:tabular-nums}
 .chips.sub .chip-f{background:transparent;border-color:var(--btn-border);font-weight:500;color:var(--muted)}
 .chips.sub .chip-f[aria-pressed="true"]{border-color:var(--ink);color:var(--text);font-weight:700}
+.libwrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start}
+.libmain{display:flex;flex-direction:column;gap:16px;min-width:0}
+.fcol{background:var(--card);border-radius:18px;padding:16px;position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto;scrollbar-width:thin}
+.fcol h3{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.fsec+.fsec{margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
+.fcol input{width:100%;margin:0 0 6px;padding:8px 12px;min-height:38px;border-radius:10px}
+.flist{display:flex;flex-direction:column;gap:1px}
+.fopt{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 10px;border-radius:10px;font-size:14px;line-height:1.35}
+.fopt:hover{background:var(--btn-hover)}
+.fopt:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.fopt[aria-pressed="true"]{background:var(--blue-bg);color:var(--ink);font-weight:700}
+.fopt .n{color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums;flex:none}
+.fopt.zero{color:var(--muted)}
+.fopt mark{background:none;color:var(--ink);font-weight:700}
+.fmore{all:unset;cursor:pointer;font-size:13px;font-weight:600;color:var(--ink);padding:6px 10px}
+.fmore:focus-visible{outline:2px solid var(--ink)}
+.fempty{font-size:13px;color:var(--muted);padding:6px 10px}
+.count-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.count-row .count{margin:0}
+.ftags{display:flex;flex-wrap:wrap;gap:6px}
+.ftag{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 12px;border-radius:999px;background:var(--blue-bg);color:var(--ink);font-size:13px;font-weight:600}
+.ftag svg{width:13px;height:13px}
+.ftag:focus-visible{outline:2px solid var(--ink)}
+.fbtn{display:none}
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
 .mcard{background:var(--card);border:1px solid transparent;border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0;transition:transform .2s ease,border-color .2s ease}
 .mcard:hover{transform:translateY(-2px);border-color:var(--btn-border)}
@@ -406,11 +430,18 @@ details.box[open] summary{margin-bottom:10px}
 /* Desktop hẹp */
 @media (max-width:1100px){
   .qgrid,.egrid{grid-template-columns:minmax(0,1fr)}
+  .libwrap{grid-template-columns:220px minmax(0,1fr);gap:18px}
   .summary,.epreview{position:static;max-height:none}
 }
 /* Điện thoại */
 @media (max-width:860px){
   .shell{grid-template-columns:minmax(0,1fr)}
+  .libwrap{grid-template-columns:minmax(0,1fr);gap:12px}
+  .fcol{display:none;position:static;max-height:none;order:2}
+  .fcol.open{display:block}
+  .libmain{display:contents}
+  .lib-tools{order:1}.count-row{order:3}.mgrid{order:4}
+  .fbtn{display:inline-flex}
   .side{display:none}
   .main{padding:20px 16px calc(96px + env(safe-area-inset-bottom))}
   .view{gap:24px}
@@ -566,18 +597,23 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-gr
       <p class="eyebrow" id="todayPill"></p>
       <h1 class="hero">Nạp một lần. <span class="dim">Dùng cho mọi báo giá.</span></h1>
     </header>
+    <div class="libwrap">
+    <aside class="fcol" id="fcol" aria-label="Bộ lọc thư viện">
+      <div class="fsec"><h3>Hãng</h3><div class="flist" id="f-brand" role="group" aria-label="Lọc theo hãng"></div></div>
+      <div class="fsec"><h3>Dòng máy</h3><input id="f-catq" type="search" placeholder="Tìm dòng máy" aria-label="Tìm dòng máy" autocomplete="off"><div class="flist" id="f-cat" role="group" aria-label="Lọc theo dòng máy"></div></div>
+    </aside>
+    <div class="libmain">
     <div class="lib-tools">
       <label class="search" for="l-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="l-search" type="search" placeholder="Tìm theo tên máy, model, hãng…" aria-label="Tìm trong thư viện"></label>
+      <button class="btn fbtn" type="button" id="f-toggle" aria-expanded="false" aria-controls="fcol">Bộ lọc</button>
       <button class="btn" type="button" id="l-draft" aria-pressed="false" hidden></button>
       <button class="btn primary need-edit" type="button" id="l-new">+ Thêm máy</button>
     </div>
-    <div class="filters">
-      <div class="chips" id="f-brand" role="group" aria-label="Lọc theo hãng"></div>
-      <div class="chips sub" id="f-cat" role="group" aria-label="Lọc theo dòng máy"></div>
-    </div>
-    <p class="count" id="l-count" aria-live="polite"></p>
+    <div class="count-row"><p class="count" id="l-count" aria-live="polite"></p><div class="ftags" id="f-tags"></div></div>
     <div class="mgrid" id="l-list"></div>
+    </div>
+    </div>
   </section>
 
   <!-- TẠO BÁO GIÁ -->
@@ -1185,23 +1221,52 @@ function chipBtn(label, n, on, onClick){
   const b = document.createElement("button"); b.type = "button"; b.className = "chip-f"; b.setAttribute("aria-pressed", String(on));
   b.innerHTML = `<span>${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}`; b.addEventListener("click", onClick); return b;
 }
+const ffold = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+let fMore = {brand: false, cat: false};
+const F_TOP = 8;
+function fOpt(label, n, on, onClick, q){
+  const b = document.createElement("button"); b.type = "button"; b.className = "fopt" + (n === 0 ? " zero" : ""); b.setAttribute("aria-pressed", String(on));
+  let html = esc(label);
+  if (q) { const i = ffold(label).indexOf(ffold(q)); if (i >= 0) html = esc(label.slice(0, i)) + "<mark>" + esc(label.slice(i, i + q.length)) + "</mark>" + esc(label.slice(i + q.length)); }
+  b.innerHTML = `<span>${html}</span>${n != null ? `<span class="n">${n}</span>` : ""}`; b.addEventListener("click", onClick); return b;
+}
+/* Danh sách dài: hiện F_TOP mục nhiều máy nhất (luôn giữ mục đang chọn), còn lại sau "Xem thêm"; mục 0 máy chỉ hiện khi mở hết hoặc khi tìm */
+function fillFList(box, kind, rows, cur, allLabel, allN, pick, q){
+  box.innerHTML = "";
+  if (!q) box.appendChild(fOpt(allLabel, allN, !cur, () => pick("")));
+  let shown = q ? rows.filter(r => ffold(r[0]).includes(ffold(q))) : rows;
+  const full = shown.filter(r => r[1] > 0 || r[0] === cur);
+  let list = shown;
+  if (!q && !fMore[kind]) {
+    list = full;
+    if (full.length > F_TOP + 2) { const top = new Set([...full].sort((a, b) => b[1] - a[1]).slice(0, F_TOP).map(r => r[0])); if (cur) top.add(cur); list = full.filter(r => top.has(r[0])); }
+  }
+  list.forEach(([name, n]) => box.appendChild(fOpt(name, n, cur === name, () => pick(name), q)));
+  if (q && !list.length) box.insertAdjacentHTML("beforeend", `<div class="fempty">Không có ${kind === "cat" ? "dòng máy" : "hãng"} khớp</div>`);
+  const hidden = shown.length - list.length;
+  if (!q && (hidden > 0 || fMore[kind])) {
+    const m = document.createElement("button"); m.type = "button"; m.className = "fmore";
+    m.textContent = fMore[kind] ? "Thu gọn" : `Xem thêm ${hidden} ${kind === "cat" ? "dòng máy" : "hãng"}`;
+    m.addEventListener("click", () => { fMore[kind] = !fMore[kind]; renderFilters(); }); box.appendChild(m);
+  }
+}
 function renderFilters(){
-  /* Hàng trên: hãng. Hàng dưới: dòng máy của hãng đang chọn */
+  /* Cột lọc: hãng ở trên, dòng máy (của hãng đang chọn) ở dưới */
   const all = [...products.values()];
   const brands = [...new Set([...taxoNames("brand"), ...all.map(brandOf)])].filter(Boolean).sort(vsort);
   if (fBrand && !brands.includes(fBrand)) fBrand = "";
   const inBrand = all.filter(p => !fBrand || brandOf(p) === fBrand);
   const cats = [...new Set([...(fBrand ? [] : taxoNames("category")), ...inBrand.map(catOf)])].filter(Boolean).sort(vsort);
   if (fCat && !cats.includes(fCat)) fCat = "";
-  const fb = $("f-brand"); fb.innerHTML = "";
-  fb.appendChild(chipBtn("Tất cả", all.length, !fBrand, () => { fBrand = ""; fCat = ""; saveFilters(); renderLib(); }));
-  brands.forEach(bn => fb.appendChild(chipBtn(bn, all.filter(p => brandOf(p) === bn).length, fBrand === bn, () => { fBrand = bn; fCat = ""; saveFilters(); renderLib(); })));
-  const fc = $("f-cat"); fc.innerHTML = "";
-  if (cats.length > 1 || fCat) {
-    fc.appendChild(chipBtn("Mọi dòng máy", null, !fCat, () => { fCat = ""; saveFilters(); renderLib(); }));
-    cats.forEach(cname => fc.appendChild(chipBtn(cname, inBrand.filter(p => catOf(p) === cname).length, fCat === cname, () => { fCat = cname; saveFilters(); renderLib(); })));
-  }
-  fc.hidden = !fc.children.length;
+  const pickB = v => { fBrand = v; fCat = ""; saveFilters(); renderLib(); };
+  const pickC = v => { fCat = v; saveFilters(); renderLib(); };
+  fillFList($("f-brand"), "brand", brands.map(b => [b, all.filter(p => brandOf(p) === b).length]), fBrand, "Tất cả", all.length, pickB, "");
+  fillFList($("f-cat"), "cat", cats.map(c => [c, inBrand.filter(p => catOf(p) === c).length]), fCat, "Tất cả", inBrand.length, pickC, $("f-catq").value.trim());
+  const x = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const tg = $("f-tags"); tg.innerHTML = "";
+  [[fBrand, () => pickB("")], [fCat, () => pickC("")]].forEach(([v, rm]) => { if (!v) return;
+    const b = document.createElement("button"); b.type = "button"; b.className = "ftag"; b.title = "Bỏ lọc"; b.innerHTML = esc(v) + x; b.addEventListener("click", rm); tg.appendChild(b); });
+  const ft = $("f-toggle"); const nf = (fBrand ? 1 : 0) + (fCat ? 1 : 0); ft.textContent = nf ? `Bộ lọc (${nf})` : "Bộ lọc";
   // gợi ý khi nhập máy mới
   $("dl-origin").innerHTML = [...new Set(all.map(p => (p.origin||"").trim()).filter(Boolean))].sort(vsort).map(x => `<option value="${esc(x)}">`).join("");
   fillTaxoSelects();
@@ -1237,7 +1302,7 @@ function renderLib(){
   $("l-draft").hidden = !nDraft; $("l-draft").textContent = "Chờ duyệt (" + nDraft + ")"; $("l-draft").setAttribute("aria-pressed", String(onlyDraft));
   const list = [...products.values()].filter(p => (!fCat || catOf(p) === fCat) && (!fBrand || brandOf(p) === fBrand) && matchSearch(p, q) && (!onlyDraft || isDraft(p)))
     .sort((a, b) => vsort(catOf(a), catOf(b)) || vsort(brandOf(a), brandOf(b)) || vsort(a.model || "", b.model || ""));
-  $("l-count").textContent = list.length + " máy" + (fBrand ? " · " + fBrand : "") + (fCat ? " · " + fCat : "");
+  $("l-count").textContent = list.length + " máy";
   const box = $("l-list"); box.innerHTML = "";
   if (!products.size) { box.innerHTML = `<div class="empty" style="grid-column:1/-1">Thư viện chưa có máy nào. Bấm "+ Thêm máy", hoặc gửi catalog cho Claude để nạp vào.</div>`; renderSelbar(); return; }
   if (!list.length) {
@@ -1273,6 +1338,9 @@ function renderLib(){
   renderSelbar();
 }
 $("l-search").addEventListener("input", renderLib);
+$("f-catq").addEventListener("input", renderFilters);
+$("f-catq").addEventListener("keydown", e => { if (e.key === "Escape") { e.target.value = ""; renderFilters(); } });
+$("f-toggle").addEventListener("click", () => { const o = $("fcol").classList.toggle("open"); $("f-toggle").setAttribute("aria-expanded", String(o)); });
 $("l-draft").addEventListener("click", () => { onlyDraft = !onlyDraft; renderLib(); });
 $("l-new").addEventListener("click", () => openEditor(null));
 
