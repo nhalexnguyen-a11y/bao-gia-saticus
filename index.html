@@ -267,13 +267,17 @@ details.box[open] summary{margin-bottom:10px}
 .scope-q .it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scope-q .it label{display:inline;font-weight:400;color:var(--text);font-size:13.5px}
 .scope-q .it input.num{padding:5px 8px}
-.tchips{display:flex;flex-wrap:wrap;gap:8px}
-.tchip{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;min-height:36px;max-width:100%;padding:7px 14px;border-radius:999px;border:1.5px solid var(--btn-border);font-size:13.5px;color:var(--muted);cursor:pointer;transition:transform .12s ease,border-color .15s ease,color .15s ease}
-.tchip:active{transform:scale(.97)}
+.tchips{display:flex;flex-direction:column;gap:6px}
+.tchip{all:unset;box-sizing:border-box;display:flex;align-items:flex-start;gap:10px;width:100%;padding:9px 12px;border-radius:12px;border:1px solid var(--border);background:var(--card);font-size:14px;line-height:1.5;color:var(--muted);cursor:pointer;transition:border-color .15s,background .15s}
+.tchip:hover{border-color:color-mix(in srgb,var(--border) 40%,var(--muted))}
 .tchip:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.tchip[aria-pressed="true"]{border-color:var(--ink);color:var(--text);font-weight:600}
-.tchip .bx{flex:none;width:16px;height:16px;border-radius:5px;border:1.5px solid currentColor;display:grid;place-items:center;font-size:11px;line-height:1}
-.tchip .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tchip[aria-pressed="true"]{color:var(--text);border-color:color-mix(in srgb,var(--ink) 35%,var(--border))}
+.tchip[aria-pressed="false"] .lb{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
+.tchip .bx{flex:none;width:18px;height:18px;margin-top:2px;border-radius:5px;border:1.5px solid currentColor;display:grid;place-items:center;font-size:12px;line-height:1}
+.tchip[aria-pressed="true"] .bx{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.tchip .lb{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.tchip .lb ul{margin:4px 0 0;padding-left:18px;list-style:disc}
+.tchip .lb li{margin:1px 0}
 .summary{position:sticky;top:24px;background:var(--card);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:16px;min-width:0}
 .sum-meta{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:14px}
 .sum-meta dt{color:var(--muted)}
@@ -593,7 +597,7 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin{display:none!imp
         </section>
         <section class="panel">
           <h2>Điều khoản thương mại</h2>
-          <p class="hint">Bấm vào điều khoản để bỏ hoặc thêm lại cho báo giá này. Bộ điều khoản mặc định sửa ở Cài đặt. <code>{VAT}</code> tự thay bằng mức VAT.</p>
+          <p class="hint">Bấm vào một điều khoản để bỏ hoặc thêm lại cho báo giá này (điều khoản bị bỏ hiện gạch ngang). Bộ điều khoản mặc định sửa ở Cài đặt. <code>{VAT}</code> tự thay bằng mức VAT.</p>
           <div class="tchips" id="q-tchips" role="group" aria-label="Điều khoản đưa vào báo giá"></div>
           <label for="q-pay" id="q-payWrap">Thanh toán<textarea id="q-pay" rows="4"></textarea></label>
           <label for="q-ship" id="q-shipWrap">Thời gian giao hàng<input id="q-ship"></label>
@@ -1300,30 +1304,43 @@ function freshTState(){ return {base: settings.terms, off: [], pay: null, ship: 
 function termIdx(items){
   return {pay: items.findIndex(it => RE_PAY.test(it.main)), ship: items.findIndex(it => RE_SHIP.test(it.main)), valid: items.findIndex(it => RE_VALID.test(it.main))};
 }
+/* Nội dung một điều khoản sau khi áp phần sales sửa riêng (thanh toán, giao hàng, hiệu lực) */
+function termShown(it, i, ix){
+  let t = termText(it);
+  if (i === ix.pay && tstate.pay != null) t = tstate.pay.trim();
+  if (i === ix.ship && tstate.ship != null) t = tstate.ship.trim() + it.subs.map(x => "\n- " + x).join("");
+  if (i === ix.valid && tstate.valid) t = t.replace(/(\d+)(\s*ng[àa]y)/i, String(tstate.valid) + "$2");
+  return t;
+}
 function composeTerms(){
   const items = baseTerms(), ix = termIdx(items), out = [];
   items.forEach((it, i) => {
     if (tstate.off.includes(i)) return;
-    let t = termText(it);
-    if (i === ix.pay && tstate.pay != null) t = tstate.pay.trim();
-    if (i === ix.ship && tstate.ship != null) t = tstate.ship.trim() + it.subs.map(x => "\n- " + x).join("");
-    if (i === ix.valid && tstate.valid) t = t.replace(/(\d+)(\s*ng[àa]y)/i, String(tstate.valid) + "$2");
+    const t = termShown(it, i, ix);
     if (t) out.push(t);
   });
   if (tstate.note.trim()) out.push(tstate.note.trim().split(/\n+/).map(s => s.trim()).filter(Boolean).join("\n- "));
   return out.join("\n");
 }
-const chipLabel = s => { const c = s.indexOf(":"); if (c > 2 && c <= 40) return s.slice(0, c); const w = s.split(/\s+/); return w.slice(0, 6).join(" ") + (w.length > 6 ? "…" : ""); };
-function renderTermsUI(){
+/* Danh sách điều khoản: hiện đầy đủ nội dung (kể cả phần sales vừa sửa), {VAT} thay bằng mức đang chọn, dòng "- …" thành gạch đầu dòng */
+function renderTermList(){
   const items = baseTerms(), ix = termIdx(items), box = $("q-tchips"); box.innerHTML = "";
   if (!items.length) box.innerHTML = `<p class="hint">Chưa có điều khoản mặc định. Thêm ở Cài đặt.</p>`;
+  const vat = $("q-vat").value, sub = t => esc(t.replace(/\{VAT\}/g, vat));
   items.forEach((it, i) => {
     const on = !tstate.off.includes(i), b = document.createElement("button");
-    b.type = "button"; b.className = "tchip"; b.setAttribute("aria-pressed", String(on)); b.title = termText(it);
-    b.innerHTML = `<span class="bx" aria-hidden="true">${on ? "✓" : ""}</span><span class="lb">${esc(chipLabel(it.main))}</span>`;
+    const lines = termShown(it, i, ix).split("\n").map(x => x.trim()).filter(Boolean);
+    const main = lines[0] || it.main, subs = lines.slice(1).map(x => x.replace(/^[-+•]\s*/, ""));
+    b.type = "button"; b.className = "tchip"; b.setAttribute("aria-pressed", String(on));
+    b.setAttribute("aria-label", (on ? "Bỏ điều khoản: " : "Thêm lại điều khoản: ") + main.replace(/\{VAT\}/g, vat));
+    b.innerHTML = `<span class="bx" aria-hidden="true">${on ? "✓" : ""}</span><span class="lb">${sub(main)}${subs.length ? `<ul>${subs.map(x => `<li>${sub(x)}</li>`).join("")}</ul>` : ""}</span>`;
     b.addEventListener("click", () => { tstate.off = on ? [...tstate.off, i] : tstate.off.filter(x => x !== i); renderTermsUI(); syncTerms(); });
     box.appendChild(b);
   });
+}
+function renderTermsUI(){
+  const items = baseTerms(), ix = termIdx(items);
+  renderTermList();
   const pay = items[ix.pay], ship = items[ix.ship], valid = items[ix.valid];
   $("q-payWrap").hidden = !pay || tstate.off.includes(ix.pay);
   $("q-shipWrap").hidden = !ship || tstate.off.includes(ix.ship);
@@ -1334,10 +1351,11 @@ function renderTermsUI(){
   $("q-note").value = tstate.note;
 }
 function syncTerms(){ $("q-terms").value = composeTerms(); refreshQuote(); }
-$("q-pay").addEventListener("input", e => { tstate.pay = e.target.value; syncTerms(); });
-$("q-ship").addEventListener("input", e => { tstate.ship = e.target.value; syncTerms(); });
-$("q-valid").addEventListener("input", e => { const n = num(e.target.value); tstate.valid = n || null; syncTerms(); });
+$("q-pay").addEventListener("input", e => { tstate.pay = e.target.value; renderTermList(); syncTerms(); });
+$("q-ship").addEventListener("input", e => { tstate.ship = e.target.value; renderTermList(); syncTerms(); });
+$("q-valid").addEventListener("input", e => { const n = num(e.target.value); tstate.valid = n || null; renderTermList(); syncTerms(); });
 $("q-note").addEventListener("input", e => { tstate.note = e.target.value; syncTerms(); });
+$("q-vat").addEventListener("change", renderTermList);
 $("q-resetTerms").addEventListener("click", () => { tstate = freshTState(); renderTermsUI(); syncTerms(); toast("Đã khôi phục điều khoản mặc định"); });
 
 function setVat(v){
