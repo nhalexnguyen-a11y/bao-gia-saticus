@@ -891,7 +891,7 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-gr
     </form>
     <section class="panel need-grant" id="grantPanel" style="max-width:760px" aria-labelledby="grantTitle">
       <div class="h2row"><h2 id="grantTitle">Quyền truy cập</h2><span class="count" id="g-count"></span></div>
-      <p class="hint">Chỉ Super Admin vào Q-Alexios mặc định. Tài khoản khác cần được tick <b>Truy cập</b>; khi đã truy cập, họ làm được gì vẫn theo vai trò: Admin, CTO/COO, Manager tự có quyền thêm máy, tài khoản khác cần tick thêm <b>Thêm máy</b> (máy họ lưu chờ Super Admin duyệt). Ai đăng nhập mà chưa có quyền sẽ hiện ở đầu danh sách với nhãn "Đang xin quyền truy cập".</p>
+      <p class="hint">Chỉ Super Admin vào Q-Alexios mặc định. Tài khoản khác cần được tick <b>Truy cập</b>; khi đã truy cập, họ làm được gì vẫn theo vai trò: Admin, CTO/COO, Manager tự có quyền thêm máy, tài khoản khác cần tick thêm <b>Thêm máy</b> (được tạo hãng, dòng máy mới và lưu máy dùng được ngay). Ai đăng nhập mà chưa có quyền sẽ hiện ở đầu danh sách với nhãn "Đang xin quyền truy cập".</p>
       <label class="search" for="g-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="g-search" type="search" placeholder="Tìm tên hoặc tên đăng nhập…" aria-label="Tìm tài khoản"></label>
       <div class="glist" id="g-list" role="list"></div>
       <p class="status" id="g-status" role="status"></p>
@@ -2800,7 +2800,7 @@ function setRole(role){
   myRole = role || ""; isSuper = myRole === "super_admin"; canAdmin = isSuper || myRole === "admin" || myRole === "cto_coo";
   /* Thêm/sửa máy: theo vai trò, hoặc được Super Admin/CEO cấp riêng (bảng quote_editors) */
   canEdit = ROLE_EDIT.includes(myRole) || (!!myRole && granted);
-  needsReview = canEdit && !canAdmin;   /* Manager và tài khoản được cấp riêng: lưu xong chờ duyệt */
+  needsReview = false;   /* Ai có quyền thêm máy lưu là dùng được ngay (từ 07/12/2026) */
   document.body.classList.toggle("can-edit", canEdit); document.body.classList.toggle("can-admin", canAdmin);
   document.body.classList.toggle("can-grant", isSuper || myRole === "admin");
 }
