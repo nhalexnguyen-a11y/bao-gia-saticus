@@ -954,7 +954,8 @@ function parseBody(text){
 function bodyToText(sections){
   return (sections||[]).map(s => [s.title ? "# " + s.title : null, ...(s.lines||[])].filter(x => x !== null).join("\n")).join("\n");
 }
-const bullet = l => "- " + String(l).replace(/^\s*[-–•+*]\s*/, "");
+/* Gạch đầu dòng trong Excel dùng "– " (gạch ngang dài): ô bắt đầu bằng "-" bị Excel hiểu là công thức khi bấm vào sửa, báo lỗi #NAME? */
+const bullet = l => "– " + String(l).replace(/^\s*[-–•+*]\s*/, "");
 const heading = t => String(t).toLocaleUpperCase("vi");
 function num(v){ const n = Number(String(v??"").replace(/[^\d]/g, "")); return isFinite(n) ? n : 0; }
 function dec(v){ const n = parseFloat(String(v??"").replace(",", ".").replace(/[^\d.]/g, "")); return isFinite(n) ? n : 0; }
@@ -2050,17 +2051,17 @@ function parseQuoteWorkbook(wb){
         }
         if (mode === "desc") {
           /* Dòng "Model: …", "NSX: …" nằm trong phần mô tả (VD: mô tả phần mềm kèm theo) giữ nguyên là một dòng */
-          if (isLabel(c)) { if (!cur) { cur = {title: "", lines: []}; p.sections.push(cur); } c.split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s)); continue; }
+          if (isLabel(c)) { if (!cur) { cur = {title: "", lines: []}; p.sections.push(cur); } c.split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s.replace(/^[–•]\s+/, "- "))); continue; }
           if (x.lead && x.lead.length <= 120) {
             cur = {title: x.lead.trim(), lines: []}; p.sections.push(cur);
-            c.slice(x.lead.length).split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s)); continue;
+            c.slice(x.lead.length).split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s.replace(/^[–•]\s+/, "- "))); continue;
           }
           if (x.cBold && !c.includes("\n") && c.length <= 120) { cur = {title: c, lines: []}; p.sections.push(cur); continue; }
           if (!cur) { cur = {title: "", lines: []}; p.sections.push(cur); }
-          c.split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s));
+          c.split("\n").map(s => s.trim()).filter(Boolean).forEach(s => cur.lines.push(s.replace(/^[–•]\s+/, "- ")));
         } else {
           const qty = x.d && !/^0$/.test(x.d) ? x.d : "";
-          p.scope.push(Object.assign({code: x.b, text: c.replace(/^\s*-\s+/, ""), qty: qty}, mode === "opt" ? {opt: true} : {}));
+          p.scope.push(Object.assign({code: x.b, text: c.replace(/^\s*[-–•]\s+/, ""), qty: qty}, mode === "opt" ? {opt: true} : {}));
         }
       }
       /* Tiêu đề không có nội dung (thường là chú thích của hình ảnh trong file) thì bỏ */
