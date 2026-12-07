@@ -745,6 +745,7 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-gr
           </div>
           <p class="status" id="p-xlsxStatus" role="status"></p>
           <div class="xfix" id="p-xlsxFix" hidden></div>
+          <div class="xfix" id="p-newTaxo" hidden></div>
         </div>
 
         <div class="panel">
@@ -847,13 +848,13 @@ body:not(.can-edit) .need-edit,body:not(.can-admin) .need-admin,body:not(.can-gr
     <div class="taxo-grid">
       <div class="panel">
         <div class="h2row"><h2>Dòng máy</h2><span class="count" id="tx-category-n"></span></div>
-        <form class="txadd need-admin" id="tx-category-form" autocomplete="off"><input id="tx-category-new" placeholder="VD: Tủ An Toàn Sinh Học" aria-label="Tên dòng máy mới"><button class="btn primary" type="submit">Thêm</button></form>
+        <form class="txadd need-edit" id="tx-category-form" autocomplete="off"><input id="tx-category-new" placeholder="VD: Tủ An Toàn Sinh Học" aria-label="Tên dòng máy mới"><button class="btn primary" type="submit">Thêm</button></form>
         <p class="status" id="tx-category-st" role="status"></p>
         <div class="txlist" id="tx-category-list"></div>
       </div>
       <div class="panel">
         <div class="h2row"><h2>Hãng</h2><span class="count" id="tx-brand-n"></span></div>
-        <form class="txadd need-admin" id="tx-brand-form" autocomplete="off"><input id="tx-brand-new" placeholder="VD: Eurping" aria-label="Tên hãng mới"><button class="btn primary" type="submit">Thêm</button></form>
+        <form class="txadd need-edit" id="tx-brand-form" autocomplete="off"><input id="tx-brand-new" placeholder="VD: Eurping" aria-label="Tên hãng mới"><button class="btn primary" type="submit">Thêm</button></form>
         <p class="status" id="tx-brand-st" role="status"></p>
         <div class="txlist" id="tx-brand-list"></div>
       </div>
@@ -1745,7 +1746,7 @@ function openEditor(id, opts = {}){
   $("p-del").hidden = !p; $("p-dup").hidden = !p; $("p-confirm").hidden = true; $("p-leave").hidden = true;
   $("p-status").textContent = ""; $("p-status").className = "status"; $("p-xlsxStatus").textContent = "";
   $("p-xlsxPick").hidden = true; $("p-xlsxUse").hidden = true; $("p-pasteBox").hidden = true;
-  $("p-xlsxFix").hidden = true; $("p-xlsxFix").innerHTML = "";
+  $("p-xlsxFix").hidden = true; $("p-xlsxFix").innerHTML = ""; $("p-newTaxo").hidden = true; $("p-newTaxo").innerHTML = "";
   edDirty = false;
   const dr = LS.get(DRAFT);
   $("p-draft").hidden = !(dr && (dr.id || null) === (id || null) && dr.data && JSON.stringify(dr.data) !== JSON.stringify(editorSnapshot()));
@@ -2099,7 +2100,7 @@ function renderXlsxFix(unmatched){
   const box = $("p-xlsxFix"); box.innerHTML = ""; box.hidden = !unmatched.length;
   unmatched.forEach(({kind, id, raw}) => {
     const lb = TX[kind].label, row = document.createElement("div"); row.className = "row1";
-    if (!canAdmin) { row.innerHTML = `<span class="hint">${esc(lb[0].toUpperCase() + lb.slice(1))} "${esc(raw)}" chưa có trong danh mục. Chọn ${esc(lb)} có sẵn ở ô bên dưới, hoặc nhờ Admin tạo; nội dung đã đọc từ file vẫn giữ nguyên.</span>`; box.appendChild(row); return; }
+    if (!canEdit) { row.innerHTML = `<span class="hint">${esc(lb[0].toUpperCase() + lb.slice(1))} "${esc(raw)}" chưa có trong danh mục. Chọn ${esc(lb)} có sẵn ở ô bên dưới, hoặc nhờ Admin tạo; nội dung đã đọc từ file vẫn giữ nguyên.</span>`; box.appendChild(row); return; }
     row.innerHTML = `<label class="sr" for="p-xf-${kind}">Tên ${esc(lb)} mới</label><input id="p-xf-${kind}" value="${esc(kind === "category" ? niceName(raw) : norm(raw))}"><button type="button" class="btn sm">Tạo ${esc(lb)} này</button>`;
     row.querySelector("button").addEventListener("click", async ev => {
       const name = norm(row.querySelector("input").value); if (!name) return;
@@ -2529,10 +2530,41 @@ const usage = (kind, name) => [...products.values()].filter(p => norm(p[TX[kind]
 function fillTaxoSelects(){
   Object.entries(SEL).forEach(([id, kind]) => {
     const el = $(id), cur = el.value, names = taxoNames(kind);
-    el.innerHTML = `<option value="">— Chọn ${TX[kind].label} —</option>` + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    el.innerHTML = `<option value="">— Chọn ${TX[kind].label} —</option>` + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("") +
+      (canEdit && taxoOk ? `<option value="__new__">+ Tạo ${TX[kind].label} mới…</option>` : "");
     if (cur) { if (!names.includes(cur)) el.add(new Option(cur + " (chưa có trong danh mục)", cur)); el.value = cur; }
   });
 }
+/* Chọn "+ Tạo … mới" trong ô Dòng máy / Hãng: mở dòng nhập tên ngay dưới, tạo xong tự chọn */
+function openNewTaxo(id){
+  const el = $(id), kind = SEL[id], lb = TX[kind].label, prev = el.dataset.prev || "";
+  el.value = prev;
+  const box = $("p-newTaxo"); box.hidden = false; box.innerHTML = "";
+  const row = document.createElement("div"); row.className = "row1";
+  row.innerHTML = `<label class="sr" for="p-nt-in">Tên ${esc(lb)} mới</label><input id="p-nt-in" placeholder="Tên ${esc(lb)} mới" autocomplete="off"><button type="button" class="btn sm primary" data-a="ok">Tạo ${esc(lb)}</button><button type="button" class="btn sm ghost" data-a="no">Hủy</button>`;
+  box.appendChild(row);
+  const inp = row.querySelector("input"), st = $("p-xlsxStatus");
+  const close = () => { box.hidden = true; box.innerHTML = ""; el.focus(); };
+  const ok = async () => {
+    const name = kind === "category" ? niceName(norm(inp.value)) : norm(inp.value);
+    if (!name) { inp.focus(); return; }
+    const dup = taxoNames(kind).find(x => key(x) === key(name));
+    if (!dup) { row.querySelector('[data-a="ok"]').disabled = true;
+      const {error} = await sb.from("quote_taxonomy").insert({kind, name});
+      if (error) { row.querySelector('[data-a="ok"]').disabled = false; st.className = "status err"; st.textContent = "Không tạo được " + lb + ": " + error.message; return; }
+      await loadTaxo(); }
+    setSel(id, dup || name); el.dataset.prev = el.value; afterEdit(); saveDraft(); close();
+    st.className = "status ok"; st.textContent = dup ? "Đã có " + lb + " " + dup + ", đã chọn." : "Đã tạo và chọn " + lb + " " + name + ".";
+  };
+  row.querySelector('[data-a="ok"]').addEventListener("click", ok);
+  row.querySelector('[data-a="no"]').addEventListener("click", close);
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); ok(); } else if (e.key === "Escape") { e.stopPropagation(); close(); } });
+  inp.focus();
+}
+Object.keys(SEL).forEach(id => {
+  $(id).addEventListener("focus", e => { if (e.target.value !== "__new__") e.target.dataset.prev = e.target.value; });
+  $(id).addEventListener("change", e => { if (e.target.value === "__new__") openNewTaxo(id); else e.target.dataset.prev = e.target.value; });
+});
 /* Chọn giá trị; khác hoa/thường hoặc khoảng trắng thì lấy đúng tên trong danh mục */
 function setSel(id, val){
   const el = $(id), kind = SEL[id]; val = norm(val);
